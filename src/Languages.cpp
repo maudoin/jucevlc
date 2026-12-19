@@ -1,4 +1,4 @@
-﻿#include "Languages.h"
+#include "Languages.h"
 
 #include <JuceHeader.h>
 
@@ -97,7 +97,7 @@ countries: fr be mc ch lu\n\
 \"Quick menu\" = \"Raccourcis\"\n\
 \"Reset\" = \"Réinitialiser\"\n\
 \"Channel\" = \"Canal\"\n\
-\"Stereo\" = \"Stéreo\"\n\
+\"Stereo\" = \"Stéréo\"\n\
 \"Reverse\" = \"Inverse\"\n\
 \"Left\" = \"Gauche\"\n\
 \"Right\" = \"Droite\"\n\
@@ -117,7 +117,9 @@ countries: fr be mc ch lu\n\
 
 inline void add(std::map<std::string, std::string> & tgt, juce::String const& name, juce::String const& path)
 {
-	tgt.insert(std::map<std::string, std::string>::value_type(name.toUTF8().getAddress(), path.toUTF8().getAddress()));
+	std::string const n = name.toStdString();
+	if(tgt.find(n) == tgt.end())
+		tgt.emplace(n, path.toStdString());
 }
 
 Languages::Languages()
@@ -131,7 +133,7 @@ Languages::Languages()
 	{
 		if(!res[i].exists())
 		{
-			return;
+			continue;
 		}
 		juce::LocalisedStrings *l = new juce::LocalisedStrings (res[i], false);
 		all.push_back( l );
@@ -210,13 +212,15 @@ void Languages::setCurrentLanguage(std::string name)
 	juce::File f(it->second.c_str());
 	if(f.exists())
 	{
+		if(auto* old = juce::LocalisedStrings::getCurrentMappings())
+			delete old;
 		juce::LocalisedStrings::setCurrentMappings (new juce::LocalisedStrings(f, false));
 	}
 
 }
 std::string Languages::getCurrentLanguage() const
 {
-	return juce::LocalisedStrings::getCurrentMappings()?juce::LocalisedStrings::getCurrentMappings()->getLanguageName().toUTF8().getAddress():"English";
+	return juce::LocalisedStrings::getCurrentMappings()?juce::LocalisedStrings::getCurrentMappings()->getLanguageName().toStdString():"English";
 }
 std::vector<std::string> Languages::getLanguages() const
 {

@@ -592,7 +592,9 @@ void VLCWrapper::setAspect(const char* ratio)
 std::string VLCWrapper::getAspect() const
 {
 	char* aspect = libvlc_video_get_aspect_ratio(pMediaPlayer_);
-	return std::string(aspect?aspect:"");
+	std::string result = aspect ? aspect : "";
+	libvlc_free(aspect);
+	return result;
 }
 void VLCWrapper::setAudioDelay(int64_t delay)
 {
@@ -619,12 +621,13 @@ std::vector<std::pair<int, std::string> > VLCWrapper::getSubtitles()
     std::vector<std::pair<int, std::string> > res;
     libvlc_track_description_t *p_info = libvlc_video_get_spu_description(
         pMediaPlayer_);
+    libvlc_track_description_t *head = p_info;
     while(p_info)
     {
         res.push_back( std::pair<int, std::string>(p_info->i_id, p_info->psz_name) );
         p_info = p_info->p_next;
     }
-    libvlc_track_description_list_release( p_info );
+    libvlc_track_description_list_release( head );
     return res;
 }
 int VLCWrapper::getCurrentSubtitleIndex()
@@ -834,7 +837,7 @@ std::vector< std::pair<int, std::string> > VLCWrapper::getVideoTrackList()
 	{
 		list.push_back(std::pair<int, std::string>(it->i_id, it->psz_name));
 	}
-	libvlc_free(desc);
+	libvlc_track_description_list_release(desc);
 	return list;
 }
 void VLCWrapper::setVideoTrack(int n)
@@ -907,7 +910,7 @@ std::vector< std::pair<int, std::string> > VLCWrapper::getAudioTrackList()
 	{
 		list.push_back(std::pair<int, std::string>(it->i_id, it->psz_name));
 	}
-	libvlc_free(desc);
+	libvlc_track_description_list_release(desc);
 	return list;
 }
 std::vector< std::pair< std::pair<std::string, std::string>, std::vector< std::pair<std::string, std::string> > > > VLCWrapper::getAudioOutputList() const
@@ -916,13 +919,14 @@ std::vector< std::pair< std::pair<std::string, std::string>, std::vector< std::p
 
 	libvlc_audio_output_t* outputs;
 	outputs = libvlc_audio_output_list_get(pVLCInstance_.get());
+	libvlc_audio_output_t* outputsHead = outputs;
 
 	result.reserve(10);
     while (outputs)
     {
 
-
 		libvlc_audio_output_device_t* devices = libvlc_audio_output_device_list_get(pVLCInstance_.get(), outputs->psz_name);
+		libvlc_audio_output_device_t* devicesHead = devices;
 
 		if(devices)
 		{
@@ -943,12 +947,12 @@ std::vector< std::pair< std::pair<std::string, std::string>, std::vector< std::p
 			}
 		}
 
-	    libvlc_audio_output_device_list_release(devices);
+	    libvlc_audio_output_device_list_release(devicesHead);
 
         outputs = outputs->p_next;
 
     }
-    libvlc_audio_output_list_release(outputs);
+    libvlc_audio_output_list_release(outputsHead);
 
 	return result;
 }
@@ -1045,7 +1049,7 @@ std::string VLCWrapper::getCurrentPlayListItem()
 {
 	std::string mrl = getCurrentPlayListItemMrl();
 
-	std::size_t i = mrl.find_last_of("/");
+	std::size_t i = mrl.find_last_of("/\\");
 	if(i != std::string::npos)
 	{
 		mrl = mrl.substr(i+1);
@@ -1061,7 +1065,9 @@ std::string VLCWrapper::getCurrentPlayListItemMrl()
 		return "";
 	}
 	libvlc_media_parse(media);
-	return getMediaMrl(media);
+	std::string mrl = getMediaMrl(media);
+	libvlc_media_release(media);
+	return mrl;
 }
 bool VLCWrapper::isSeekable()
 {
@@ -1074,7 +1080,9 @@ int VLCWrapper::getCurrentPlayListItemIndex()
 	{
 		return -1;
 	}
-	return libvlc_media_list_index_of_item(ml, media );
+	int index = libvlc_media_list_index_of_item(ml, media );
+	libvlc_media_release(media);
+	return index;
 }
 
 void VLCWrapper::playPlayListItem(int index)
@@ -1104,6 +1112,10 @@ void VLCWrapper::setConfigOptionBool(const char* name, bool value)
 std::pair<int, std::vector<std::pair<int, std::string> > > VLCWrapper::getConfigOptionInfoInt(const char* name)const
 {
     module_config_t *p_module_config = config_FindConfig( name );
+    if(!p_module_config)
+    {
+        return std::pair<int,std::vector<std::pair<int, std::string> > >();
+    }
 
 	std::pair<int,std::vector<std::pair<int, std::string> > > info;
 
@@ -1111,6 +1123,10 @@ std::pair<int, std::vector<std::pair<int, std::string> > > VLCWrapper::getConfig
     char **texts;
     ssize_t count = config_GetIntChoices( (vlc_object_t*)p_module_config, p_module_config->psz_name,
                                           &values, &texts );
+    if(count < 0)
+    {
+        return info;
+    }
     for( ssize_t i = 0; i < count; i++ )
     {
 		info.second.push_back(std::pair<int, std::string>(values[i], texts[i]));
@@ -1134,12 +1150,20 @@ void VLCWrapper::setConfigOptionString(const char* name, std::string const& valu
 std::pair<std::string, std::vector<std::pair<std::string, std::string> > > VLCWrapper::getConfigOptionInfoString(const char* name)const
 {
     module_config_t *p_module_config = config_FindConfig( name );
+    if(!p_module_config)
+    {
+        return std::pair<std::string,std::vector<std::pair<std::string, std::string> > >();
+    }
 
 	std::pair<std::string,std::vector<std::pair<std::string, std::string> > > info;
 
     char **values, **texts;
     ssize_t count = config_GetPszChoices( (vlc_object_t*)p_module_config, p_module_config->psz_name,
                                           &values, &texts );
+    if(count < 0)
+    {
+        return info;
+    }
     for( ssize_t i = 0; i < count && texts; i++ )
     {
         if( texts[i] == NULL || values[i] == NULL )
@@ -1200,7 +1224,7 @@ void readMediaList(libvlc_media_list_t* mediaList, std::vector<std::pair<std::st
 			else
 			{
 				char* mrl = libvlc_media_get_mrl 	( media ) ;
-				if(std::string::npos == std::string(mrl).find("vlc://nop"))
+				if(mrl && std::string::npos == std::string(mrl).find("vlc://nop"))
 				{
 					//real media, keep it
 					list.push_back(std::pair<std::string, std::string>(name+getExtension(mrl), mrl));
@@ -1255,7 +1279,10 @@ std::vector<std::pair<std::string, std::string> > VLCUPNPMediaList::getUPNPList(
 			{
 				//list
 				char* mrl = libvlc_media_get_mrl 	( media ) ;
-				list.push_back(std::pair<std::string, std::string>(name+getExtension(mrl), mrl));
+				if(mrl)
+				{
+					list.push_back(std::pair<std::string, std::string>(name+getExtension(mrl), mrl));
+				}
 				libvlc_free(mrl);
 			}
 			else if(name == nameList.front())

@@ -572,9 +572,9 @@ void PlayerMenus::onMenuSubtitleFontMenu(MenuComponentValue const& entry)
 	entry.menu().addMenuItem( TRANS("Outline"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onVLCOptionIntListMenu, this, _1, std::string(CONFIG_INT_OPTION_SUBTITLE_OUTLINE_THICKNESS)));
 	addSliderItem( TRANS("Outline opacity"), CONFIG_INT_OPTION_SUBTITLE_OUTLINE_OPACITY, 255, 0, 255);
 	addColorItem( TRANS("Outline Color"), CONFIG_COLOR_OPTION_SUBTITLE_OUTLINE_COLOR);
-	addSliderItem( TRANS("Background opacity"), CONFIG_INT_OPTION_SUBTITLE_BACKGROUND_OPACITY, 0, 255, 0);
+	addSliderItem( TRANS("Background opacity"), CONFIG_INT_OPTION_SUBTITLE_BACKGROUND_OPACITY, 0, 0, 255);
 	addColorItem( TRANS("Background Color"), CONFIG_COLOR_OPTION_SUBTITLE_BACKGROUND_COLOR);
-	addSliderItem( TRANS("Shadow opacity"), CONFIG_INT_OPTION_SUBTITLE_SHADOW_OPACITY,0, 255, 0);
+	addSliderItem( TRANS("Shadow opacity"), CONFIG_INT_OPTION_SUBTITLE_SHADOW_OPACITY,0, 0, 255);
 	addColorItem( TRANS("Shadow Color"), CONFIG_COLOR_OPTION_SUBTITLE_SHADOW_COLOR);
 
 }
@@ -1157,7 +1157,7 @@ void PlayerMenus::onMenuSoundOptions(MenuComponentValue const& entry)
 	entry.menu().addMenuItem( TRANS("Delay"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuShiftAudioSlider, this, _1),
 		AbstractMenuItem::Icon::HorizontalOffset,
-		SettingSlider::Params{"%+.3fs", vlc->getSubtitleDelay()/1000000., 0., -2., 2., .01, 2.});
+		SettingSlider::Params{"%+.3fs", vlc->getAudioDelay()/1000000., 0., -2., 2., .01, 2.});
 	entry.menu().addMenuItem( TRANS("Equalizer"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
 		std::bind(&PlayerMenus::onVLCAoutStringSelectListMenu, this, _1, std::string(AOUT_FILTER_EQUALIZER), std::string(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET)),
 		AbstractMenuItem::Icon::Sliders);
@@ -1525,6 +1525,7 @@ void PlayerMenus::saveMediaTime(std::string const& media, int time)
 	{
 		// most current case
 		m_mediaTimes.front().second = time;
+		updateMediaTimeCache();
 	}
 	else
 	{
@@ -1593,7 +1594,10 @@ void PlayerMenus::saveCurrentMediaTime(bool toFileSystem)
 	{
 		int const time = std::floor( vlc->GetTime() / 1000.);
 		int const end = std::floor( vlc->GetLength() / 1000.);
-		saveMediaTime(media.toUTF8().getAddress(), ((time/(double)end)>MEDIA_END_DETECTION_RADIO) ? -1 : time);
+		if(end > 0)
+		{
+			saveMediaTime(media.toUTF8().getAddress(), ((time/(double)end)>MEDIA_END_DETECTION_RADIO) ? -1 : time);
+		}
 		if(toFileSystem)
 		{
 			saveMediaTimesToFile();
@@ -1679,7 +1683,7 @@ void PlayerMenus::listRecentPath(MenuComponentValue const& entry, FileMethod con
 
 void PlayerMenus::mayOpen(AbstractMenu& menu, juce::String const& str)
 {
-	juce::File path = (str.startsWith("")&&str.endsWith(""))?str.substring(1, str.length()-2):str;
+	juce::File path = (str.startsWith("\"")&&str.endsWith("\""))?str.substring(1, str.length()-2):str;
 	std::deque<juce::File> q;
 	if(path.isDirectory())
 	{
@@ -1700,7 +1704,7 @@ void PlayerMenus::mayOpen(AbstractMenu& menu, juce::String const& str)
 			[this, folder](MenuComponentValue const& v){return this->onMenuOpenFolder(v, folder);}, AbstractMenuItem::Icon::Back);
 	}
 	menu.forceMenuRefresh();
-	if(path.existsAsFile() && Extensions::get().videoExtensions().find(path.getFileExtension().substring(1))!=Extensions::get().videoExtensions().end())
+	if(path.existsAsFile() && Extensions::get().videoExtensions().find(path.getFileExtension())!=Extensions::get().videoExtensions().end())
 	{
 		//open
 		onMenuOpenFile({menu, {}}, path);
