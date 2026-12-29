@@ -1,0 +1,164 @@
+Microsoft (R) COFF/PE Dumper Version 14.38.33133.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file libmpv-2.dll
+
+File Type: DLL
+
+  Section contains the following exports for libmpv-2.dll
+
+    00000000 characteristics
+    6AEBC8F4 time date stamp Thu Nov  5 01:08:20 2026
+        0.00 version
+           1 ordinal base
+         130 number of functions
+         130 number of names
+
+    ordinal hint RVA      name
+
+          1    0 064AB310 Java_java_awt_BDFontMetrics_charWidthN
+          2    1 064AB420 Java_java_awt_BDFontMetrics_charsWidthN
+          3    2 064AB0F0 Java_java_awt_BDFontMetrics_destroyFontN
+          4    3 064AAFB0 Java_java_awt_BDFontMetrics_destroyN
+          5    4 064AAFD0 Java_java_awt_BDFontMetrics_getFontFamilyAndStyleN
+          6    5 064AB6B0 Java_java_awt_BDFontMetrics_initN
+          7    6 064AB110 Java_java_awt_BDFontMetrics_loadFontN
+          8    7 064AB510 Java_java_awt_BDFontMetrics_resolveFontN
+          9    8 064AB360 Java_java_awt_BDFontMetrics_stringWidthN
+         10    9 064AAD50 Java_java_awt_BDFontMetrics_unloadFontConfigN
+         11    A 064AB740 Java_java_awt_BDGraphics_drawStringN
+         12    B 064AC510 Java_org_videolan_Libbluray_cacheBdRomFileN
+         13    C 064ABD60 Java_org_videolan_Libbluray_getAacsDataN
+         14    D 064AC950 Java_org_videolan_Libbluray_getBdjoN
+         15    E 064ABA90 Java_org_videolan_Libbluray_getPlaylistInfoN
+         16    F 064AD100 Java_org_videolan_Libbluray_getTitleInfosN
+         17   10 064ABE50 Java_org_videolan_Libbluray_getUOMaskN
+         18   11 064AC640 Java_org_videolan_Libbluray_listBdFilesN
+         19   12 064AC340 Java_org_videolan_Libbluray_readRegN
+         20   13 064AC0D0 Java_org_videolan_Libbluray_seekN
+         21   14 064AC290 Java_org_videolan_Libbluray_selectAngleN
+         22   15 064AC160 Java_org_videolan_Libbluray_selectPlaylistN
+         23   16 064AC2C0 Java_org_videolan_Libbluray_selectRateN
+         24   17 064AC220 Java_org_videolan_Libbluray_selectTitleN
+         25   18 064ABF40 Java_org_videolan_Libbluray_setKeyInterestN
+         26   19 064ABEB0 Java_org_videolan_Libbluray_setUOMaskN
+         27   1A 064ABFB0 Java_org_videolan_Libbluray_setVirtualPackageN
+         28   1B 064AC2A0 Java_org_videolan_Libbluray_soundEffectN
+         29   1C 064AC2B0 Java_org_videolan_Libbluray_tellTimeN
+         30   1D 064ACAB0 Java_org_videolan_Libbluray_updateGraphicN
+         31   1E 064AC3D0 Java_org_videolan_Libbluray_writeRegN
+         32   1F 064AD290 Java_org_videolan_Logger_logN
+         33   20 00087F80 mpv_abort_async_command
+         34   21 00089600 mpv_client_api_version
+         35   22 00087030 mpv_client_id
+         36   23 00087020 mpv_client_name
+         37   24 00087D70 mpv_command
+         38   25 00087F20 mpv_command_async
+         39   26 00087DA0 mpv_command_node
+         40   27 00087F50 mpv_command_node_async
+         41   28 00087E30 mpv_command_ret
+         42   29 00087EC0 mpv_command_string
+         43   2A 00087180 mpv_create
+         44   2B 00087B80 mpv_create_client
+         45   2C 00087B30 mpv_create_weak_client
+         46   2D 000880C0 mpv_del_property
+         47   2E 00087110 mpv_destroy
+         48   2F 00089A10 mpv_error_string
+         49   30 00089A40 mpv_event_name
+         50   31 00089610 mpv_event_to_node
+         51   32 00089A60 mpv_free
+         52   33 00087C10 mpv_free_node_contents
+         53   34 000882B0 mpv_get_property
+         54   35 00088500 mpv_get_property_async
+         55   36 00088450 mpv_get_property_osd_string
+         56   37 000883A0 mpv_get_property_string
+         57   38 00089A70 mpv_get_time_ns
+         58   39 00089A80 mpv_get_time_us
+         59   3A 00089550 mpv_get_wakeup_pipe
+         60   3B 00089170 mpv_hook_add
+         61   3C 000891D0 mpv_hook_continue
+         62   3D 00087190 mpv_initialize
+         63   3E 00089220 mpv_load_config_file
+         64   3F 000885E0 mpv_observe_property
+         65   40 00104310 mpv_render_context_create
+         66   41 00104630 mpv_render_context_free
+         67   42 00104C30 mpv_render_context_get_info
+         68   43 001046A0 mpv_render_context_render
+         69   44 00104B70 mpv_render_context_report_swap
+         70   45 00104C00 mpv_render_context_set_parameter
+         71   46 001045B0 mpv_render_context_set_update_callback
+         72   47 00104BC0 mpv_render_context_update
+         73   48 000875E0 mpv_request_event
+         74   49 00089280 mpv_request_log_messages
+         75   4A 00087C30 mpv_set_option
+         76   4B 00087D50 mpv_set_option_string
+         77   4C 00087FA0 mpv_set_property
+         78   4D 00088150 mpv_set_property_async
+         79   4E 00088130 mpv_set_property_string
+         80   4F 00087060 mpv_set_wakeup_callback
+         81   50 00089BA0 mpv_stream_cb_add_ro
+         82   51 00087130 mpv_terminate_destroy
+         83   52 00088860 mpv_unobserve_property
+         84   53 000870B0 mpv_wait_async_requests
+         85   54 000876D0 mpv_wait_event
+         86   55 00087BD0 mpv_wakeup
+         87   56 06DE8890 sixel_allocator_calloc
+         88   57 06DE8A50 sixel_allocator_free
+         89   58 06DE87D0 sixel_allocator_malloc
+         90   59 06DE8620 sixel_allocator_new
+         91   5A 06DE8970 sixel_allocator_realloc
+         92   5B 06DE86E0 sixel_allocator_ref
+         93   5C 06DE8730 sixel_allocator_unref
+         94   5D 06DE7B00 sixel_dither_apply_palette
+         95   5E 06DE7520 sixel_dither_create
+         96   5F 06DE7570 sixel_dither_destroy
+         97   60 06DE7630 sixel_dither_get
+         98   61 06DE7A70 sixel_dither_get_num_of_histgram_colors
+         99   62 06DE7A60 sixel_dither_get_num_of_histogram_colors
+        100   63 06DE7A50 sixel_dither_get_num_of_palette_colors
+        101   64 06DE7A80 sixel_dither_get_palette
+        102   65 06DE77D0 sixel_dither_initialize
+        103   66 06DE73C0 sixel_dither_new
+        104   67 06DE75C0 sixel_dither_ref
+        105   68 06DE7AC0 sixel_dither_set_body_only
+        106   69 06DE7AB0 sixel_dither_set_complexion_score
+        107   6A 06DE7A30 sixel_dither_set_diffusion_type
+        108   6B 06DE7AD0 sixel_dither_set_optimize_palette
+        109   6C 06DE7A90 sixel_dither_set_palette
+        110   6D 06DE7AE0 sixel_dither_set_pixelformat
+        111   6E 06DE7AF0 sixel_dither_set_transparent
+        112   6F 06DE75D0 sixel_dither_unref
+        113   70 06DE7140 sixel_encode
+        114   71 06DE8220 sixel_helper_compute_depth
+        115   72 06DE8490 sixel_helper_format_error
+        116   73 06DE8480 sixel_helper_get_additional_message
+        117   74 06DE82A0 sixel_helper_normalize_pixelformat
+        118   75 06DE8440 sixel_helper_set_additional_message
+        119   76 06DE4070 sixel_output_create
+        120   77 06DE40D0 sixel_output_destroy
+        121   78 06DE4190 sixel_output_get_8bit_availability
+        122   79 06DE3F70 sixel_output_new
+        123   7A 06DE4110 sixel_output_ref
+        124   7B 06DE41A0 sixel_output_set_8bit_availability
+        125   7C 06DE41F0 sixel_output_set_encode_policy
+        126   7D 06DE41B0 sixel_output_set_gri_arg_limit
+        127   7E 06DE41E0 sixel_output_set_palette_type
+        128   7F 06DE41C0 sixel_output_set_penetrate_multiplexer
+        129   80 06DE41D0 sixel_output_set_skip_dcs_envelope
+        130   81 06DE4120 sixel_output_unref
+
+  Summary
+
+      BEB000 .bss
+      14E000 .data
+        2000 .edata
+        A000 .idata
+      183000 .pdata
+     19DB000 .rdata
+       68000 .reloc
+       34000 .rodata
+       43000 .rsrc
+     7846000 .text
+        1000 .tls
+      266000 .xdata

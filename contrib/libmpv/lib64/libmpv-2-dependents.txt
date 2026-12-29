@@ -1,0 +1,80 @@
+Microsoft (R) COFF/PE Dumper Version 14.38.33133.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file libmpv-2.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-environment-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-multibyte-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-time-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    OPENGL32.dll
+    ADVAPI32.dll
+    AVRT.dll
+    bcrypt.dll
+    CFGMGR32.dll
+    CRYPT32.dll
+    d2d1.dll
+    dwmapi.dll
+    DWrite.dll
+    GDI32.dll
+    IMM32.dll
+    IPHLPAPI.DLL
+    KERNEL32.dll
+    ncrypt.dll
+    Normaliz.dll
+    ntdll.dll
+    ole32.dll
+    OLEAUT32.dll
+    api-ms-win-core-path-l1-1-0.dll
+    RPCRT4.dll
+    api-ms-win-core-winrt-error-l1-1-1.dll
+    Secur32.dll
+    SHCORE.dll
+    SHELL32.dll
+    SHLWAPI.dll
+    USER32.dll
+    USERENV.dll
+    USP10.dll
+    UxTheme.dll
+    VERSION.dll
+    AVICAP32.dll
+    WS2_32.dll
+    WSOCK32.dll
+    api-ms-win-core-synch-l1-2-0.dll
+    api-ms-win-core-winrt-error-l1-1-0.dll
+    api-ms-win-core-winrt-l1-1-0.dll
+    bcryptprimitives.dll
+    kernel32.dll
+    ntdll.dll
+    ole32.dll
+    oleaut32.dll
+    oleaut32.dll
+
+  Summary
+
+      BEB000 .bss
+      14E000 .data
+        2000 .edata
+        A000 .idata
+      183000 .pdata
+     19DB000 .rdata
+       68000 .reloc
+       34000 .rodata
+       43000 .rsrc
+     7846000 .text
+        1000 .tls
+      266000 .xdata

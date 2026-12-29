@@ -85,13 +85,13 @@ Tools / Libraries
 ------------------
 * **clang-cli 17.0.6** (for Windows) <https://github.com/llvm/llvm-project/releases/tag/llvmorg-17.0.6>
 * **JUCE 7.0.9** (**repository submodule**) <https://juce.com/>
-* **LibVLC 3.0.8** (**repository submodule**, .lib files extracted from windows 64bits installed  .dll) <http://www.videolan.org/vlc/index.html>
+* **libmpv** (checked-in `contrib/libmpv/lib64/libmpv-2.dll` + `libmpv-2.lib`, headers in `contrib/libmpv/lib64/include/mpv/`; regenerate the `.lib` from the `.dll` with `contrib/libmpv/lib64/genlib.bat libmpv-2.dll 64` from a Visual Studio developer prompt, or via the CMake `genlibmpv64` target) <https://mpv.io/>
 * **CMake 3.15** <https://cmake.org/download>
 * **NSIS 3.09** (for Windows) <https://sourceforge.net/projects/nsis>
 * **NSIS FindProcDLL plugin** <https://nsis.sourceforge.io/FindProcDLL_plug-in>
 * **Visual code** (facultative)
 
-VLC/JUCE Submodules update
+JUCE Submodule update
 ---------------------------
 
 git submodule update --init --recursive

@@ -14,20 +14,11 @@ add_subdirectory(JUCE)
 
 # we use lib extracted from dlls under windows
 # and headers are retrieved from a submodule
-add_library(libvlc SHARED IMPORTED)
-set_target_properties(libvlc PROPERTIES
+add_library(libmpv SHARED IMPORTED)
+set_target_properties(libmpv PROPERTIES
   IMPORTED_CONFIGURATIONS "Debug;Release"
-  IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/contrib/libvlc/lib64/libvlc.lib"
-  INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/vlc/include;${CMAKE_SOURCE_DIR}/vlc/lib"
-)
-
-# we use lib extracted from dlls under windows
-# and headers are retrieved from a submodule
-add_library(libvlccore SHARED IMPORTED)
-set_target_properties(libvlccore PROPERTIES
-  IMPORTED_CONFIGURATIONS "Debug;Release"
-  IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/contrib/libvlc/lib64/libvlccore.lib"
-  INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/vlc/include;${CMAKE_SOURCE_DIR}/vlc/lib"
+  IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64/libmpv-2.lib"
+  INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64/include"
 )
 
 ######## signer
@@ -60,6 +51,23 @@ function(code_sign_target_files SIGN_TGT_NAME)
     endif()
   endif()
 endfunction()
+
+# Regenerate libmpv-2.lib from libmpv-2.dll via genlib.bat (64-bit).
+# Run from contrib/libmpv/lib64/; requires dumpbin/lib in PATH (VS developer prompt).
+# genlib.bat also runs dumpbin /DEPENDENTS on libmpv-2.dll, writing
+# libmpv-2-dependents.txt next to the DLL (kept, not cleaned up).
+# Note: genlib.bat deletes the intermediate .def/.exports/.exp after generating the .lib.
+# DEPENDS on the OUTPUT file makes genlibmpv64 trigger the custom command
+# when libmpv-2.lib is missing; src/CMakeLists.txt makes jucevlc depend on it.
+add_custom_command(
+  OUTPUT "${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64/libmpv-2.lib"
+  COMMAND ${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64/genlib.bat libmpv-2.dll 64
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64"
+  COMMENT "Generate libmpv-2.lib from libmpv-2.dll"
+)
+add_custom_target(genlibmpv64
+  DEPENDS "${CMAKE_SOURCE_DIR}/contrib/libmpv/lib64/libmpv-2.lib"
+  COMMENT "Generate libmpv-2.lib from libmpv-2.dll")
 
 add_subdirectory(src)
 

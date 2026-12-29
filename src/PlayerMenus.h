@@ -3,7 +3,8 @@
 #define PLAYER_MENUS_H
 
 #include <JuceHeader.h>
-#include "VLCWrapper.h"
+#include "MpvWrapper.h"
+#include "MpvSchema.h"
 #include "AbstractMenu.h"
 #include <sstream>
 #include <set>
@@ -30,24 +31,25 @@ public:
 	};
 private:
 	//all thos pointers are fine, they are owned by the instance that owns this
-	VLCWrapper* vlc;
+	MpvWrapper* videoEngine;
 	ViewHandler& m_viewHandler;
 
-	std::unique_ptr<BackgoundUPNP> vlcMediaUPNPList;
+	std::unique_ptr<BackgoundUPNP> mediaUPNPList;
 
 	juce::PropertiesFile m_settings;
+	MpvSchema m_mpvSchema;
 	std::list<std::pair<std::string, int>> m_mediaTimes;
 	std::map<std::string, std::size_t> m_mediaTimesIndexCache;
 	juce::StringArray m_shortcuts;
 	bool m_autoSubtitlesHeight;
 
 public:
-    PlayerMenus(std::unique_ptr<VLCWrapper> const& vlc, ViewHandler* viewHandler);
+    PlayerMenus(std::unique_ptr<MpvWrapper> const& videoEngine, ViewHandler* viewHandler);
     virtual ~PlayerMenus();
 
 	void mayOpen(AbstractMenu& menu, juce::String const& pathStr);
 
-	VLCWrapper& player();
+	MpvWrapper& player();
 
 	bool isAutoSubtitlesHeight()const;
 
@@ -150,6 +152,18 @@ public:
 	void onSetVLCOptionInt(MenuComponentValue const&, std::string const& name, int enable);
 	void onSetVLCOption(MenuComponentValue const&, std::string const& name, bool enable);
 	void onPlayerOptions(MenuComponentValue const&);
+
+	// MPV inspector (plan steps 8-10). onMpvMenuRoot refreshes the schema
+	// on open and exposes the four submenus; editors observe displayed
+	// properties once (deduplicated in MpvWrapper) and write via
+	// mpv_command_node() / mpv_set_property() / mpv_set_option().
+	void onMpvMenuRoot(MenuComponentValue const&);
+	void onMpvCommands(MenuComponentValue const&);
+	void onMpvCommand(MenuComponentValue const&, std::string const& name);
+	void onMpvProperties(MenuComponentValue const&);
+	void onMpvProperty(MenuComponentValue const&, std::string const& name);
+	void onMpvOptions(MenuComponentValue const&);
+	void onMpvBindings(MenuComponentValue const&);
 
 
 private:

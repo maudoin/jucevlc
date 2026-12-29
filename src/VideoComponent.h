@@ -7,15 +7,12 @@
 #include "ControlComponent.h"
 #include "LookNFeel.h"
 #include "PlayerMenus.h"
-#include "VLCWrapper.h"
+#include "MpvWrapper.h"
 
 #include <JuceHeader.h>
 #include <sstream>
 #include <set>
 
-
-#define BUFFER_DISPLAY
-#undef BUFFER_DISPLAY
 
 class InvokeLater;
 namespace
@@ -24,13 +21,8 @@ class TitleComponent;
 class BackgoundUPNP;
 }
 class VideoComponent   : public juce::Component , public juce::KeyListener,
-
-#ifdef BUFFER_DISPLAY
-	DisplayCallback,
-#else
-	juce::ComponentListener,
-#endif
-	juce::Slider::Listener, juce::Button::Listener, EventCallBack, InputCallBack, MouseInputCallBack, juce::TimeSliceClient,
+	juce::OpenGLRenderer,
+	juce::Slider::Listener, juce::Button::Listener, juce::TimeSliceClient,
 	public PlayerMenus::ViewHandler
 {
 	bool m_canHideOSD;
@@ -39,16 +31,12 @@ class VideoComponent   : public juce::Component , public juce::KeyListener,
     std::unique_ptr<AbstractMenu> m_optionsMenu;
     std::unique_ptr<PlayerMenus> m_videoPlayerEngine;
 
-#ifdef BUFFER_DISPLAY
-	std::unique_ptr<juce::Image> img;
-	std::unique_ptr<juce::Image::BitmapData> ptr;
-#else
-    std::unique_ptr<juce::Component> vlcNativePopupComponent;
-#endif
     std::unique_ptr<juce::Component> m_toolTip;
     std::unique_ptr<ControlComponent> controlComponent;
-    juce::CriticalSection imgCriticalSection;
-	std::unique_ptr<VLCWrapper> vlc;
+	std::unique_ptr<MpvWrapper> videoEngine;
+	std::unique_ptr<juce::OpenGLContext> glContext;
+	bool glInitialized;
+	bool mpvInitialized;
 	bool sliderUpdating;
 	bool videoUpdating;
     std::unique_ptr<juce::Drawable> settingsImage;
@@ -64,6 +52,7 @@ class VideoComponent   : public juce::Component , public juce::KeyListener,
 	bool m_fastForwardKeyDown;
 	int m_rateBeforeFastForward;
     std::unique_ptr<InvokeLater> invokeLater;
+    juce::String m_pendingCommandLine;
 
 public:
     VideoComponent(const juce::String& commandLine);
@@ -90,25 +79,10 @@ public:
 	bool stopFastForward();
 	void setupVolumeSlider(double value);
 
-#ifdef BUFFER_DISPLAY
-	//VLC DiaplListener
-	void *vlcLock(void **p_pixels);
-	void vlcUnlock(void *id, void *const *p_pixels);
-	void vlcDisplay(void *id);
-#else
-    void componentMovedOrResized(Component& component,bool wasMoved, bool wasResized) override;
-    void componentVisibilityChanged(Component& component) override;
-#endif
-
-	/////////////// VLC EvtListener
-	void vlcTimeChanged(int64_t newTime) override;
-	void vlcPaused() override;
-	void vlcStarted() override;
-	void vlcStopped() override;
-	void vlcPopupCallback(bool show) override;
-	void vlcFullScreenControlCallback() override;
-	void vlcMouseMove(int x, int y, int button) override;
-	void vlcMouseClick(int x, int y, int button) override;
+	/////////////// OpenGL render loop
+	void newOpenGLContextCreated() override;
+	void renderOpenGL() override;
+	void openGLContextClosing() override;
 
 	void startedSynchronous();
 	void stoppedSynchronous();
@@ -156,6 +130,16 @@ private:
 	void forceSetVideoTime(int64_t start);
 	void forceSetVideoTime(std::string const& name);
 	bool isFrontpageVisible();
+
+	// mpv event/property handlers (legacy names kept for internal use only)
+	void vlcTimeChanged(int64_t newTime);
+	void vlcPaused();
+	void vlcStarted();
+	void vlcStopped();
+	void vlcPopupCallback(bool rightClick);
+	void vlcFullScreenControlCallback();
+	void vlcMouseMove(int x, int y, int button);
+	void vlcMouseClick(int x, int y, int button);
 
     bool downloadedSubtitleSeekerResult(MenuComponentValue const&, juce::String const& resultSite,
                                                     char* cstr,

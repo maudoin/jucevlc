@@ -49,7 +49,7 @@ AllowRootDirInstall false
 !define MUI_UNABORTWARNING
 
 ; MUI Settings / Icons
-!define MUI_ICON "icons\vlc.ico"
+!define MUI_ICON "icons\mpv.ico"
 !define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\orange-uninstall-nsis.ico"
 
 ; MUI Settings / Header
@@ -97,10 +97,7 @@ ${INSTALL_TYPE}
 SetOverwrite ifnewer
 SetOutPath "$INSTDIR"
 File /a "${RELEASE_FOLDER}\${MAIN_APP_EXE}"
-File /a "${RELEASE_FOLDER}\libvlc.dll"
-File /a "${RELEASE_FOLDER}\libvlccore.dll"
-SetOutPath "$INSTDIR\plugins"
-File /a /r "${RELEASE_FOLDER}\plugins\*.*"
+File /a "${RELEASE_FOLDER}\libmpv-2.dll"
 SectionEnd
 
 ######################################################################
@@ -150,15 +147,11 @@ Section Uninstall
 
 ${INSTALL_TYPE}
 Delete "$INSTDIR\${MAIN_APP_EXE}"
-RmDir /r "$INSTDIR\plugins\*.*"
-RmDir "$INSTDIR\plugins"
-Delete "$INSTDIR\plugins.dat"
 Delete "$INSTDIR\France.lang"
 Delete "$INSTDIR\mediaTimes.xml"
 Delete "$INSTDIR\settings.xml"
 Delete "$INSTDIR\shortcuts.list"
-Delete "$INSTDIR\libvlccore.dll"
-Delete "$INSTDIR\libvlc.dll"
+Delete "$INSTDIR\libmpv-2.dll"
 Delete  "$INSTDIR\uninstall.exe"
 Delete  "$INSTDIR\France.lang.sample"
 Delete  "$INSTDIR\thumbnails"

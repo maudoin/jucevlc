@@ -4,7 +4,7 @@ juce_add_gui_app(jucevlc
     COMPANY_WEBSITE "https://github.com/maudoin/jucevlc"
     BUNDLE_ID "com.maudoin.jucevlc"
     PRODUCT_NAME "JuceVLC"
-    ICON_BIG                        ${CMAKE_CURRENT_SOURCE_DIR}/../icons/vlc.png
+    ICON_BIG                        ${CMAKE_CURRENT_SOURCE_DIR}/../icons/mpv.png
     NEEDS_CURL                      FALSE
     NEEDS_WEB_BROWSER               FALSE
     MICROPHONE_PERMISSION_ENABLED   FALSE
@@ -37,6 +37,7 @@ target_sources(jucevlc
     NAMESPACE Icons
     SOURCES
         ../icons/vlc.svg
+        ../icons/mpv.svg
         ../icons/cancel.svg
         ../icons/left.svg
         ../icons/right.svg
@@ -79,13 +80,17 @@ target_sources(jucevlc
 target_link_libraries(jucevlc
     PRIVATE
         juce::juce_gui_extra
+        juce::juce_opengl
         jucevlcIcons
         jucevlcFonts
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
-        libvlc
-        libvlccore)
+        libmpv)
 
 code_sign_target_files(jucevlc)
+
+# Regenerate libmpv-2.lib (and dumpbin /DEPENDENTS report) before building jucevlc.
+# genlibmpv64 is a no-op when libmpv-2.lib already exists (DEPENDS on the OUTPUT file).
+add_dependencies(jucevlc genlibmpv64)

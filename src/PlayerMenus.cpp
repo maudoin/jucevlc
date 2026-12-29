@@ -5,6 +5,7 @@
 #include "Extensions.h"
 #include "FileSorter.h"
 #include <algorithm>
+#include <cstring>
 #include <set>
 #include <format>
 #include <functional>
@@ -56,7 +57,7 @@ juce::PropertiesFile::Options options()
 class BackgoundUPNP : public juce::Thread
 {
 	juce::CriticalSection mutex;
-	std::unique_ptr<VLCUPNPMediaList> vlcMediaUPNPList;
+	std::unique_ptr<VLCUPNPMediaList> mediaUPNPList;
 public:
 	BackgoundUPNP():juce::Thread("BackgoundUPNP")
 	{
@@ -70,16 +71,16 @@ public:
 	{
 		VLCUPNPMediaList* built = new VLCUPNPMediaList();
 		juce::CriticalSection::ScopedLockType l(mutex);
-		vlcMediaUPNPList.reset(built);
+		mediaUPNPList.reset(built);
 	}
 
 	std::vector<std::pair<std::string, std::string> > getUPNPList(std::vector<std::string> const& path)
 	{
 
 		juce::CriticalSection::ScopedLockType l(mutex);
-		if(vlcMediaUPNPList)
+		if(mediaUPNPList)
 		{
-			return vlcMediaUPNPList->getUPNPList(path);
+			return mediaUPNPList->getUPNPList(path);
 		}
 		return std::vector<std::pair<std::string, std::string> >();
 	}
@@ -91,10 +92,11 @@ public:
 // MAIN COMPONENT
 //
 ////////////////////////////////////////////////////////////
-PlayerMenus::PlayerMenus(std::unique_ptr<VLCWrapper> const& vlc, ViewHandler* viewHandler)
-	: vlc(vlc.get())
+PlayerMenus::PlayerMenus(std::unique_ptr<MpvWrapper> const& videoEngine, ViewHandler* viewHandler)
+	: videoEngine(videoEngine.get())
 	, m_viewHandler(*viewHandler)
 	, m_settings(juce::File::getCurrentWorkingDirectory().getChildFile("settings.xml"), options())
+	, m_mpvSchema(*videoEngine)
 	, m_autoSubtitlesHeight(true)
 {
 	Languages::getInstance();
@@ -109,6 +111,11 @@ PlayerMenus::~PlayerMenus()
 	saveCurrentMediaTime();
 	saveMediaTimesToFile();
 
+}
+
+MpvWrapper& PlayerMenus::player()
+{
+	return *videoEngine;
 }
 
 bool PlayerMenus::isAutoSubtitlesHeight()const
@@ -227,7 +234,7 @@ juce::String getPathExtensionWithoutDot(juce::String const& path)
 
 void PlayerMenus::onMenuListUPNPFiles(MenuComponentValue const& entry, std::vector<std::string> const& path)
 {
-	std::vector<std::pair<std::string, std::string> > list = vlcMediaUPNPList->getUPNPList(path);
+	std::vector<std::pair<std::string, std::string> > list = mediaUPNPList->getUPNPList(path);
 	for(std::vector<std::pair<std::string, std::string> >::const_iterator it = list.begin();it != list.end();++it)
 	{
 		if(std::string::npos == std::string(it->second).find("vlc://nop"))
@@ -306,7 +313,7 @@ void PlayerMenus::onMenuOpenUnconditionnal (MenuComponentValue const&, juce::Str
 void PlayerMenus::onMenuQueue (MenuComponentValue const&, juce::String const& path)
 {
 	m_viewHandler.closeFileMenu();
-	vlc->addPlayListItem(path.toUTF8().getAddress());
+	videoEngine->addPlayListItem(path.toUTF8().getAddress());
 }
 
 void PlayerMenus::onMenuOpenFolder (MenuComponentValue const& entry, juce::File const& file)
@@ -369,7 +376,7 @@ void PlayerMenus::onMenuOpenFile (MenuComponentValue const& entry, juce::File co
 		if(extensionMatch(Extensions::get().subtitlesExtensions(), file))
 		{
 			m_viewHandler.closeFileMenu();
-			vlc->loadSubtitle(file.getFullPathName().toUTF8().getAddress());
+			videoEngine->loadSubtitle(file.getFullPathName().toUTF8().getAddress());
 		}
 		else
 		{
@@ -379,39 +386,39 @@ void PlayerMenus::onMenuOpenFile (MenuComponentValue const& entry, juce::File co
 }
 void PlayerMenus::onVLCOptionIntSelect(MenuComponentValue const&, std::string const& name, int v)
 {
-	vlc->setConfigOptionInt(name.c_str(), v);
+	videoEngine->setConfigOptionInt(name.c_str(), v);
 	m_settings.setValue(name.c_str(), (int)v);
 }
 void PlayerMenus::onVLCOptionIntListMenu(MenuComponentValue const& entry, std::string const& name)
 {
 
-	std::pair<int, std::vector<std::pair<int, std::string> > > res = vlc->getConfigOptionInfoInt(name.c_str());
+	std::pair<int, std::vector<std::pair<int, std::string> > > res = videoEngine->getConfigOptionInfoInt(name.c_str());
 	for(std::vector<std::pair<int, std::string> >::const_iterator it = res.second.begin();it != res.second.end();++it)
 	{
 		int const item = it->first;
-		entry.menu().addMenuItem( TRANS(it->second.c_str()), AbstractMenuItem::REFRESH_MENU, [this, name, item](MenuComponentValue const&v){this->onVLCOptionIntSelect(v, name, item);}, item==vlc->getConfigOptionInt(name.c_str())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+		entry.menu().addMenuItem( TRANS(it->second.c_str()), AbstractMenuItem::REFRESH_MENU, [this, name, item](MenuComponentValue const&v){this->onVLCOptionIntSelect(v, name, item);}, item==videoEngine->getConfigOptionInt(name.c_str())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 	}
 
 }
 
 void PlayerMenus::onVLCOptionStringSelect(MenuComponentValue const&, std::string const& name, std::string const& v)
 {
-	vlc->setConfigOptionString(name.c_str(), v);
+	videoEngine->setConfigOptionString(name.c_str(), v);
 	m_settings.setValue(name.c_str(), juce::String(v.c_str()));
 }
 void PlayerMenus::onVLCOptionStringMenu (MenuComponentValue const& entry, std::string const& name)
 {
 
-	std::pair<std::string, std::vector<std::pair<std::string, std::string> > > res = vlc->getConfigOptionInfoString(name.c_str());
+	std::pair<std::string, std::vector<std::pair<std::string, std::string> > > res = videoEngine->getConfigOptionInfoString(name.c_str());
 	for(std::vector<std::pair<std::string, std::string> >::const_iterator it = res.second.begin();it != res.second.end();++it)
 	{
-		entry.menu().addMenuItem( TRANS(it->second.c_str()), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onVLCOptionStringSelect, this, _1, name, it->first), it->first==vlc->getConfigOptionString(name.c_str())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+		entry.menu().addMenuItem( TRANS(it->second.c_str()), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onVLCOptionStringSelect, this, _1, name, it->first), it->first==videoEngine->getConfigOptionString(name.c_str())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 	}
 
 }
-void setVoutOptionInt(VLCWrapper * vlc, std::string option, double value)
+void setVoutOptionInt(MpvWrapper * videoEngine, std::string option, double value)
 {
-	vlc->setVoutOptionInt(option.c_str(), (int)value);
+	videoEngine->setVoutOptionInt(option.c_str(), (int)value);
 
 }
 
@@ -436,7 +443,7 @@ void PlayerMenus::onMenuSubtitlePositionCustomMode(MenuComponentValue const& ent
 
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVoutOptionInt(CONFIG_INT_OPTION_SUBTITLE_MARGIN, (int)*doublePtr);
+		videoEngine->setVoutOptionInt(CONFIG_INT_OPTION_SUBTITLE_MARGIN, (int)*doublePtr);
 	}
 
 }
@@ -449,7 +456,7 @@ void PlayerMenus::onMenuSubtitlePosition(MenuComponentValue const& entry)
 	entry.menu().addMenuItem( TRANS("Custom"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		[this](MenuComponentValue const& entry){this->onMenuSubtitlePositionCustomMode(entry);},
 		(!m_autoSubtitlesHeight)?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"", (double)vlc->getVoutOptionInt(CONFIG_INT_OPTION_SUBTITLE_MARGIN), 0., 0., MAX_SUBTITLE_OFFSET});
+		SettingSlider::Params{"", (double)videoEngine->getVoutOptionInt(CONFIG_INT_OPTION_SUBTITLE_MARGIN), 0., 0., MAX_SUBTITLE_OFFSET});
 
 }
 inline juce::Colour RGB2ARGB(int rgb)
@@ -506,7 +513,7 @@ void PlayerMenus:: onVLCOptionColor(MenuComponentValue const& entry, std::string
 	if ( juce::Colour const* colour = entry.value<juce::Colour>() )
 	{
 		int newCol = ARGB2RGB(*colour);
-		vlc->setConfigOptionInt(attr.c_str(), newCol);
+		videoEngine->setConfigOptionInt(attr.c_str(), newCol);
 		m_settings.setValue(attr.c_str(), newCol);
 	}
 }
@@ -516,15 +523,15 @@ void PlayerMenus::onVLCOptionIntRangeMenu(MenuComponentValue const& entry, const
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		this->vlc->setConfigOptionInt(attr, (int)*doublePtr);
+		this->videoEngine->setConfigOptionInt(attr, (int)*doublePtr);
 		this->m_settings.setValue(attr, (int)*doublePtr);
 	}
 }
 
 void PlayerMenus::onMenuSubtitleSelectMenu(MenuComponentValue const& entry)
 {
-	std::vector<std::pair<int, std::string> > subs = vlc->getSubtitles();
-	int current = vlc->getCurrentSubtitleIndex();
+	std::vector<std::pair<int, std::string> > subs = videoEngine->getSubtitles();
+	int current = videoEngine->getCurrentSubtitleIndex();
 	if(!subs.empty())
 	{
 		for(std::vector<std::pair<int, std::string> >::const_iterator i = subs.begin();i != subs.end();++i)
@@ -541,7 +548,7 @@ void PlayerMenus::onMenuSubtitleSelectMenu(MenuComponentValue const& entry)
 		std::bind(&PlayerMenus::onMenuLoadSubtitle, this, _1,
 				  [this](auto& item, auto const& file){this->onMenuOpenSubtitleFolder(item, file);}), AbstractMenuItem::Icon::Folder);
 	entry.menu().addMenuItem( TRANS("opensubtitles.org"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
-		[this](MenuComponentValue const& entry){this->onMenuSearchOpenSubtitlesSelectName(entry, juce::URL::removeEscapeChars(vlc->getCurrentPlayListItem().c_str()));},
+		[this](MenuComponentValue const& entry){this->onMenuSearchOpenSubtitlesSelectName(entry, juce::URL::removeEscapeChars(videoEngine->getCurrentPlayListItem().c_str()));},
 		AbstractMenuItem::Icon::Download);
 
 }
@@ -554,14 +561,14 @@ void PlayerMenus::onMenuSubtitleFontMenu(MenuComponentValue const& entry)
 		entry.menu().addMenuItem( label,
 			AbstractMenuItem::STORE_AND_OPEN_COLOR,
 			std::bind(&PlayerMenus::onVLCOptionColor, this, _1, std::string(vlcKey)),
-			AbstractMenuItem::Icon::None, RGB2ARGB(vlc->getConfigOptionInt(vlcKey)));
+			AbstractMenuItem::Icon::None, RGB2ARGB(videoEngine->getConfigOptionInt(vlcKey)));
 	};
 	auto addSliderItem = [&](juce::String const& label, const char* vlcKey, double defaultV, double min, double max)
 	{
 		entry.menu().addMenuItem( label,
 			AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 			std::bind(&PlayerMenus::onVLCOptionIntRangeMenu, this, _1, vlcKey),
-			AbstractMenuItem::Icon::None, SettingSlider::Params{"%.f", (double)vlc->getConfigOptionInt(vlcKey), defaultV, min, max});
+			AbstractMenuItem::Icon::None, SettingSlider::Params{"%.f", (double)videoEngine->getConfigOptionInt(vlcKey), defaultV, min, max});
 	};
 
 	entry.menu().addMenuItem( TRANS("Size"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
@@ -586,7 +593,7 @@ void PlayerMenus::onMenuSubtitleMenu(MenuComponentValue const& entry)
 
 	entry.menu().addMenuItem( TRANS("Delay"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuShiftSubtitlesSlider, this, _1), AbstractMenuItem::Icon::HorizontalOffset,
-		SettingSlider::Params{"%+.3fs", vlc->getSubtitleDelay()/1000000., 0., -2., 2., .01, 2.});
+		SettingSlider::Params{"%+.3fs", videoEngine->getSubtitleDelay()/1000000., 0., -2., 2., .01, 2.});
 
 	entry.menu().addMenuItem( TRANS("Font"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMenuSubtitleFontMenu, this, _1),
 		AbstractMenuItem::Icon::Font);
@@ -934,7 +941,7 @@ void PlayerMenus::onMenuDowloadOpenSubtitle(MenuComponentValue const& entry, juc
 }
 void PlayerMenus::onMenuSubtitleSelect(MenuComponentValue const&, int i)
 {
-	vlc->setSubtitleIndex(i);
+	videoEngine->setSubtitleIndex(i);
 }
 void PlayerMenus::onMenuOpenSubtitleFolder (MenuComponentValue const& entry, juce::File const& file)
 {
@@ -969,7 +976,7 @@ void PlayerMenus::onMenuOpenSubtitleFile (MenuComponentValue const&, juce::File 
 {
 	if(!file.isDirectory())
 	{
-		vlc->loadSubtitle(file.getFullPathName().toUTF8().getAddress());
+		videoEngine->loadSubtitle(file.getFullPathName().toUTF8().getAddress());
 	}
 }
 void PlayerMenus::onMenuOpenPlaylist (MenuComponentValue const&, juce::File const&)
@@ -978,21 +985,21 @@ void PlayerMenus::onMenuOpenPlaylist (MenuComponentValue const&, juce::File cons
 
 void PlayerMenus::onMenuCrop (MenuComponentValue const&, juce::String const& ratio)
 {
-	vlc->setAutoCrop(false);
-	vlc->setCrop(std::string(ratio.getCharPointer().getAddress()));
+	videoEngine->setAutoCrop(false);
+	videoEngine->setCrop(std::string(ratio.getCharPointer().getAddress()));
 
 	m_settings.setValue(SETTINGS_CROP, ratio);
 
 }
 void PlayerMenus::onMenuAutoCrop (MenuComponentValue const&)
 {
-	vlc->setAutoCrop(true);
+	videoEngine->setAutoCrop(true);
 }
 void PlayerMenus::onMenuCropList (MenuComponentValue const& entry)
 {
 	//entry.menu().addMenuItem( TRANS("Auto"), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuAutoCrop, this, _1), vlc->isAutoCrop()?AbstractMenuItem::Icon::Item : AbstractMenuItem::Icon::None);
-	std::string current = vlc->getCrop();
-	std::vector<std::string> list = vlc->getCropList();
+	std::string current = videoEngine->getCrop();
+	std::vector<std::string> list = videoEngine->getCropList();
 	for(std::vector<std::string>::const_iterator it = list.begin();it != list.end();++it)
 	{
 		juce::String ratio(it->c_str());
@@ -1002,67 +1009,67 @@ void PlayerMenus::onMenuCropList (MenuComponentValue const& entry)
 }
 void PlayerMenus::onMenuRate (MenuComponentValue const&, double rate)
 {
-	vlc->setRate(rate);
+	videoEngine->setRate(rate);
 
 }
 void PlayerMenus::onMenuCustomRate (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setRate(*doublePtr);
+		videoEngine->setRate(*doublePtr);
 	}
 }
 void PlayerMenus::onMenuRateListAndSlider (MenuComponentValue const& entry)
 {
-	entry.menu().addMenuItem( "25%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 25.), 25==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "50%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 50.), 50==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "75%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 75.), 75==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "100%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 100.), 100==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "125%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 125.), 125==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "150%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 150.), 150==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "175%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 175.), 175==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem( "200%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 200.), 200==(int)(vlc->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "25%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 25.), 25==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "50%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 50.), 50==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "75%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 75.), 75==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "100%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 100.), 100==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "125%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 125.), 125==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "150%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 150.), 150==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "175%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 175.), 175==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( "200%", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuRate, this, _1, 200.), 200==(int)(videoEngine->getRate())?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 	entry.menu().addMenuItem( "Custom", AbstractMenuItem::STORE_AND_OPEN_SLIDER, std::bind(&PlayerMenus::onMenuCustomRate, this, _1),
-		AbstractMenuItem::Icon::None, SettingSlider::Params{"%.f%%", vlc->getRate(), 100., 25., 400., 5.});
+		AbstractMenuItem::Icon::None, SettingSlider::Params{"%.f%%", videoEngine->getRate(), 100., 25., 400., 5.});
 
 
 }
 void PlayerMenus::onMenuShiftAudio(double s)
 {
-	vlc->setAudioDelay((int64_t)(s*1000000.));
+	videoEngine->setAudioDelay((int64_t)(s*1000000.));
 }
 void PlayerMenus::onMenuShiftAudioSlider(MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setAudioDelay((int64_t)(*doublePtr*1000000.));
+		videoEngine->setAudioDelay((int64_t)(*doublePtr*1000000.));
 	}
 }
 void PlayerMenus::onMenuShiftSubtitles(double s)
 {
-	vlc->setSubtitleDelay((int64_t)(s*1000000.));
+	videoEngine->setSubtitleDelay((int64_t)(s*1000000.));
 }
 void PlayerMenus::onMenuShiftSubtitlesSlider(MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setSubtitleDelay((int64_t)(*doublePtr*1000000.));
+		videoEngine->setSubtitleDelay((int64_t)(*doublePtr*1000000.));
 	}
 }
 
 void PlayerMenus::onVLCAoutStringSelect(MenuComponentValue const&, std::string const& filter, std::string const& name, std::string const& v)
 {
-	vlc->setAoutFilterOptionString(name.c_str(), filter, v);
+	videoEngine->setAoutFilterOptionString(name.c_str(), filter, v);
 	m_settings.setValue(name.c_str(), v.c_str());
 }
 void PlayerMenus::onVLCAoutStringSelectListMenu(MenuComponentValue const& entry, std::string const& filter, std::string const& name)
 {
-	std::string current = vlc->getAoutFilterOptionString(name.c_str());
+	std::string current = videoEngine->getAoutFilterOptionString(name.c_str());
 	entry.menu().addMenuItem( TRANS("Disable"), AbstractMenuItem::REFRESH_MENU,
 		std::bind(&PlayerMenus::onVLCAoutStringSelect, this, _1, filter, name, std::string("")),
 		current.empty()?AbstractMenuItem::Icon::ToggleOn:AbstractMenuItem::Icon::ToggleOff);
 
-	std::pair<std::string, std::vector<std::pair<std::string, std::string> > > res = vlc->getConfigOptionInfoString(name.c_str());
+	std::pair<std::string, std::vector<std::pair<std::string, std::string> > > res = videoEngine->getConfigOptionInfoString(name.c_str());
 	for(std::vector<std::pair<std::string, std::string> >::const_iterator it = res.second.begin();it != res.second.end();++it)
 	{
 		entry.menu().addMenuItem( TRANS(it->second.c_str()), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onVLCAoutStringSelect, this, _1, filter, name, it->first), it->first==current?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
@@ -1078,13 +1085,13 @@ void PlayerMenus::onMenuFullscreen(MenuComponentValue const&, bool fs)
 
 void PlayerMenus::onMenuAudioTrack (MenuComponentValue const&, int id)
 {
-	vlc->setAudioTrack(id);
+	videoEngine->setAudioTrack(id);
 
 }
 void PlayerMenus::onMenuAudioTrackList (MenuComponentValue const& entry)
 {
-	int current = vlc->getAudioTrack();
-	std::vector<std::pair<int, std::string> > list = vlc->getAudioTrackList();
+	int current = videoEngine->getAudioTrack();
+	std::vector<std::pair<int, std::string> > list = videoEngine->getAudioTrackList();
 	for(std::vector<std::pair<int, std::string> >::const_iterator it = list.begin();it != list.end();++it)
 	{
 		entry.menu().addMenuItem(it->second.c_str(), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuAudioTrack, this, _1, it->first), it->first==current?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
@@ -1094,12 +1101,12 @@ void PlayerMenus::onMenuAudioTrackList (MenuComponentValue const& entry)
 
 void PlayerMenus::onMenuVideoTrack (MenuComponentValue const&, int id)
 {
-	vlc->setVideoTrack(id);
+	videoEngine->setVideoTrack(id);
 }
 void PlayerMenus::onMenuVideoTrackList (MenuComponentValue const& entry)
 {
-	int current = vlc->getVideoTrack();
-	std::vector<std::pair<int, std::string> > list = vlc->getVideoTrackList();
+	int current = videoEngine->getVideoTrack();
+	std::vector<std::pair<int, std::string> > list = videoEngine->getVideoTrackList();
 	for(std::vector<std::pair<int, std::string> >::const_iterator it = list.begin();it != list.end();++it)
 	{
 		entry.menu().addMenuItem(it->second.c_str(), AbstractMenuItem::REFRESH_MENU,
@@ -1109,19 +1116,19 @@ void PlayerMenus::onMenuVideoTrackList (MenuComponentValue const& entry)
 }
 void PlayerMenus::onVLCAudioChannelSelect(MenuComponentValue const& entry)
 {
-	VLCWrapper::AudioChannel c = vlc->getAudioChannel();
+	MpvWrapper::AudioChannel c = videoEngine->getAudioChannel();
 
-	entry.menu().addMenuItem(TRANS("Stereo"), AbstractMenuItem::REFRESH_MENU, std::bind(&VLCWrapper::setAudioChannel, vlc, VLCWrapper::VLCWrapperAudioChannel_Stereo), c==VLCWrapper::VLCWrapperAudioChannel_Stereo?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem(TRANS("Reverse"), AbstractMenuItem::REFRESH_MENU, std::bind(&VLCWrapper::setAudioChannel, vlc, VLCWrapper::VLCWrapperAudioChannel_RStereo), c==VLCWrapper::VLCWrapperAudioChannel_RStereo?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem(TRANS("Left"), AbstractMenuItem::REFRESH_MENU, std::bind(&VLCWrapper::setAudioChannel, vlc, VLCWrapper::VLCWrapperAudioChannel_Left), c==VLCWrapper::VLCWrapperAudioChannel_Left?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem(TRANS("Right"), AbstractMenuItem::REFRESH_MENU, std::bind(&VLCWrapper::setAudioChannel, vlc, VLCWrapper::VLCWrapperAudioChannel_Right), c==VLCWrapper::VLCWrapperAudioChannel_Right?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
-	entry.menu().addMenuItem(TRANS("Dolby"), AbstractMenuItem::REFRESH_MENU, std::bind(&VLCWrapper::setAudioChannel, vlc, VLCWrapper::VLCWrapperAudioChannel_Dolbys), c==VLCWrapper::VLCWrapperAudioChannel_Dolbys?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem(TRANS("Stereo"), AbstractMenuItem::REFRESH_MENU, std::bind(&MpvWrapper::setAudioChannel, videoEngine, MpvWrapper::MpvWrapperAudioChannel_Stereo), c==MpvWrapper::MpvWrapperAudioChannel_Stereo?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem(TRANS("Reverse"), AbstractMenuItem::REFRESH_MENU, std::bind(&MpvWrapper::setAudioChannel, videoEngine, MpvWrapper::MpvWrapperAudioChannel_RStereo), c==MpvWrapper::MpvWrapperAudioChannel_RStereo?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem(TRANS("Left"), AbstractMenuItem::REFRESH_MENU, std::bind(&MpvWrapper::setAudioChannel, videoEngine, MpvWrapper::MpvWrapperAudioChannel_Left), c==MpvWrapper::MpvWrapperAudioChannel_Left?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem(TRANS("Right"), AbstractMenuItem::REFRESH_MENU, std::bind(&MpvWrapper::setAudioChannel, videoEngine, MpvWrapper::MpvWrapperAudioChannel_Right), c==MpvWrapper::MpvWrapperAudioChannel_Right?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem(TRANS("Dolby"), AbstractMenuItem::REFRESH_MENU, std::bind(&MpvWrapper::setAudioChannel, videoEngine, MpvWrapper::MpvWrapperAudioChannel_Dolbys), c==MpvWrapper::MpvWrapperAudioChannel_Dolbys?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 
 }
 
 void PlayerMenus::onVLCAudioOutputDeviceSelect(MenuComponentValue const&, std::string const& output, std::string const& device)
 {
-	vlc->setAudioOutputDevice(output, device);
+	videoEngine->setAudioOutputDevice(output, device);
 	m_settings.setValue(SETTINGS_AUDIO_OUTPUT, juce::String(output.c_str()));
 	m_settings.setValue(SETTINGS_AUDIO_DEVICE, juce::String(device.c_str()));
 
@@ -1137,7 +1144,7 @@ void PlayerMenus::onVLCAudioOutputSelect(MenuComponentValue const& entry, std::s
 }
 void PlayerMenus::onVLCAudioOutputList(MenuComponentValue const& entry)
 {
-	std::vector< std::pair< std::pair<std::string, std::string>, std::vector< std::pair<std::string, std::string> > > > list = vlc->getAudioOutputList();
+	std::vector< std::pair< std::pair<std::string, std::string>, std::vector< std::pair<std::string, std::string> > > > list = videoEngine->getAudioOutputList();
 
 	if(list.size() == 1)
 	{
@@ -1157,15 +1164,17 @@ void PlayerMenus::onMenuSoundOptions(MenuComponentValue const& entry)
 	entry.menu().addMenuItem( TRANS("Delay"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuShiftAudioSlider, this, _1),
 		AbstractMenuItem::Icon::HorizontalOffset,
-		SettingSlider::Params{"%+.3fs", vlc->getAudioDelay()/1000000., 0., -2., 2., .01, 2.});
+		SettingSlider::Params{"%+.3fs", videoEngine->getAudioDelay()/1000000., 0., -2., 2., .01, 2.});
+#ifdef AOUT_FILTER_EQUALIZER
 	entry.menu().addMenuItem( TRANS("Equalizer"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
 		std::bind(&PlayerMenus::onVLCAoutStringSelectListMenu, this, _1, std::string(AOUT_FILTER_EQUALIZER), std::string(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET)),
 		AbstractMenuItem::Icon::Sliders);
+#endif
 	entry.menu().addMenuItem( TRANS("Select Track"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
 		std::bind(&PlayerMenus::onMenuAudioTrackList, this, _1), AbstractMenuItem::Icon::Layer);
-	bool currentStatus=vlc->getConfigOptionBool(CONFIG_STRING_OPTION_AUDIO_OUT);
+	bool currentStatus=videoEngine->getConfigOptionBool(CONFIG_STRING_OPTION_AUDIO_OUT);
 	entry.menu().addMenuItem( currentStatus?TRANS("Disable"):TRANS("Enable"), AbstractMenuItem::REFRESH_MENU,
-		std::bind(&VLCWrapper::setConfigOptionBool, vlc, CONFIG_STRING_OPTION_AUDIO_OUT, !currentStatus),
+		std::bind(&MpvWrapper::setConfigOptionBool, videoEngine, CONFIG_STRING_OPTION_AUDIO_OUT, !currentStatus),
 		currentStatus?AbstractMenuItem::Icon::ToggleOn:AbstractMenuItem::Icon::ToggleOff);
 	entry.menu().addMenuItem( TRANS("Channel"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onVLCAudioChannelSelect, this, _1));
 	entry.menu().addMenuItem( TRANS("Output"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onVLCAudioOutputList, this, _1));
@@ -1175,12 +1184,12 @@ void PlayerMenus::onMenuSoundOptions(MenuComponentValue const& entry)
 
 void PlayerMenus::onMenuSetAspectRatio(MenuComponentValue const&, juce::String const& ratio)
 {
-		vlc->setAspect(ratio.getCharPointer().getAddress());
+		videoEngine->setAspect(ratio.getCharPointer().getAddress());
 
 }
 void PlayerMenus::onMenuRatio(MenuComponentValue const& entry)
 {
-		std::string current = vlc->getAspect();
+		std::string current = videoEngine->getAspect();
 
 	entry.menu().addMenuItem( TRANS("Original"), AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuSetAspectRatio, this, _1, juce::String("")), current==""?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 	entry.menu().addMenuItem( "1:1", AbstractMenuItem::REFRESH_MENU, std::bind(&PlayerMenus::onMenuSetAspectRatio, this, _1, juce::String("1:1")), current=="1:1"?AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
@@ -1197,30 +1206,30 @@ void PlayerMenus::onMenuRatio(MenuComponentValue const& entry)
 
 void PlayerMenus::onMenuVideoAdjustOptions(MenuComponentValue const& entry)
 {
-	entry.menu().addMenuItem( vlc->getVideoAdjust()?TRANS("Disable"):TRANS("Enable"), AbstractMenuItem::REFRESH_MENU,
+	entry.menu().addMenuItem( videoEngine->getVideoAdjust()?TRANS("Disable"):TRANS("Enable"), AbstractMenuItem::REFRESH_MENU,
 		std::bind(&PlayerMenus::onMenuVideoAdjust, this, _1),
-		vlc->getVideoAdjust()?AbstractMenuItem::Icon::ToggleOn:AbstractMenuItem::Icon::ToggleOff);
+		videoEngine->getVideoAdjust()?AbstractMenuItem::Icon::ToggleOn:AbstractMenuItem::Icon::ToggleOff);
 	entry.menu().addMenuItem( TRANS("Contrast"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuVideoContrast, this, _1), AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"%.2f", vlc->getVideoContrast(), 1., 0., 2., .01});
+		SettingSlider::Params{"%.2f", videoEngine->getVideoContrast(), 1., 0., 2., .01});
 	entry.menu().addMenuItem( TRANS("Brightness"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuVideoBrightness, this, _1), AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"%.2f", vlc->getVideoBrightness(), 1., 0., 2., .01});
+		SettingSlider::Params{"%.2f", videoEngine->getVideoBrightness(), 1., 0., 2., .01});
 	entry.menu().addMenuItem( TRANS("Saturation"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuVideoSaturation, this, _1), AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"%.2f", vlc->getVideoSaturation(), 1., 0., 2., .01});
+		SettingSlider::Params{"%.2f", videoEngine->getVideoSaturation(), 1., 0., 2., .01});
 	entry.menu().addMenuItem( TRANS("Hue"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuVideoHue, this, _1), AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"", vlc->getVideoHue(), 0., 0., 256.});
+		SettingSlider::Params{"", videoEngine->getVideoHue(), 0., 0., 256.});
 	entry.menu().addMenuItem( TRANS("Gamma"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuVideoGamma, this, _1), AbstractMenuItem::Icon::None,
-		SettingSlider::Params{"%.2f", vlc->getVideoGamma(), 1., 0., 2., .01});
+		SettingSlider::Params{"%.2f", videoEngine->getVideoGamma(), 1., 0., 2., .01});
 
 }
 
 void PlayerMenus::onMenuVideoAdjust (MenuComponentValue const&)
 {
-	vlc->setVideoAdjust(!vlc->getVideoAdjust());
+	videoEngine->setVideoAdjust(!videoEngine->getVideoAdjust());
 
 }
 
@@ -1228,40 +1237,40 @@ void PlayerMenus::onMenuVideoContrast (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVideoAdjust(true);
-		vlc->setVideoContrast(*doublePtr);
+		videoEngine->setVideoAdjust(true);
+		videoEngine->setVideoContrast(*doublePtr);
 	}
 }
 void  PlayerMenus::onMenuVideoBrightness (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVideoAdjust(true);
-		vlc->setVideoBrightness(*doublePtr);
+		videoEngine->setVideoAdjust(true);
+		videoEngine->setVideoBrightness(*doublePtr);
 	}
 }
 void  PlayerMenus::onMenuVideoHue (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVideoAdjust(true);
-		vlc->setVideoHue(*doublePtr);
+		videoEngine->setVideoAdjust(true);
+		videoEngine->setVideoHue(*doublePtr);
 	}
 }
 void  PlayerMenus::onMenuVideoSaturation (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVideoAdjust(true);
-		vlc->setVideoSaturation(*doublePtr);
+		videoEngine->setVideoAdjust(true);
+		videoEngine->setVideoSaturation(*doublePtr);
 	}
 }
 void  PlayerMenus::onMenuVideoGamma (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setVideoAdjust(true);
-		vlc->setVideoGamma(*doublePtr);
+		videoEngine->setVideoAdjust(true);
+		videoEngine->setVideoGamma(*doublePtr);
 	}
 }
 
@@ -1269,7 +1278,7 @@ void  PlayerMenus::onMenuZoomSlider (MenuComponentValue const& entry)
 {
 	if ( double const* doublePtr = entry.value<double>() )
 	{
-		vlc->setScale(*doublePtr);
+		videoEngine->setScale(*doublePtr);
 	}
 }
 
@@ -1279,7 +1288,7 @@ void PlayerMenus::onMenuVideoOptions(MenuComponentValue const& entry)
 		std::bind(&PlayerMenus::onMenuCropList, this, _1), AbstractMenuItem::Icon::Crop);
 	entry.menu().addMenuItem( TRANS("Scale"), AbstractMenuItem::STORE_AND_OPEN_SLIDER,
 		std::bind(&PlayerMenus::onMenuZoomSlider, this, _1), AbstractMenuItem::Icon::Size,
-		SettingSlider::Params{"%.f%%", vlc->getScale(), 100., 25., 400.});
+		SettingSlider::Params{"%.f%%", videoEngine->getScale(), 100., 25., 400.});
 	entry.menu().addMenuItem( TRANS("Aspect Ratio"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMenuRatio, this, _1),
 		AbstractMenuItem::Icon::AspectRatio);
 	entry.menu().addMenuItem( TRANS("Select Track"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMenuVideoTrackList, this, _1), AbstractMenuItem::Icon::Layer);
@@ -1307,7 +1316,7 @@ void PlayerMenus::onPlaylistItem(MenuComponentValue const&, int index)
 	std::string name;
 	try
 	{
-		std::vector<std::string > list = vlc->getCurrentPlayList();
+		std::vector<std::string > list = videoEngine->getCurrentPlayList();
 		name = list.at(index);
 	}
 	catch(std::exception const& )
@@ -1319,23 +1328,24 @@ void PlayerMenus::onPlaylistItem(MenuComponentValue const&, int index)
 
 void PlayerMenus::appendAndPlay(std::string const& path)
 {
+	std::fprintf(stderr, "[dbg] appendAndPlay path='%s'\n", path.c_str());
 	saveCurrentMediaTime();
 
-	if(!vlc)
+	if(!videoEngine)
 	{
 		return;
 	}
 	std::string::size_type i = path.find_last_of("/\\");
 	std::string name =  i == std::string::npos ? path : path.substr(i+1);
 
-	int index = vlc->addPlayListItem(path);
+	int index = videoEngine->addPlayListItem(path);
 	m_viewHandler.playPlayListItem(index, name);
 }
 
 void PlayerMenus::onShowPlaylist(MenuComponentValue const& entry)
 {
-	int current = vlc->getCurrentPlayListItemIndex ();
-	std::vector<std::string > list = vlc->getCurrentPlayList();
+	int current = videoEngine->getCurrentPlayListItemIndex ();
+	std::vector<std::string > list = videoEngine->getCurrentPlayList();
 	int i=0;
 	for(std::vector< std::string >::const_iterator it = list.begin();it != list.end();++it)
 	{
@@ -1380,14 +1390,14 @@ void PlayerMenus::onPlayerFonSize(MenuComponentValue const& entry)
 
 void PlayerMenus::onSetVLCOptionInt(MenuComponentValue const&, std::string const& name, int enable)
 {
-	vlc->setConfigOptionInt(name.c_str(), enable);
+	videoEngine->setConfigOptionInt(name.c_str(), enable);
 
 	m_settings.setValue(name.c_str(), enable);
 
 }
 void PlayerMenus::onSetVLCOption(MenuComponentValue const&, std::string const& name, bool enable)
 {
-	vlc->setConfigOptionBool(name.c_str(), enable);
+	videoEngine->setConfigOptionBool(name.c_str(), enable);
 
 	m_settings.setValue(name.c_str(), enable);
 
@@ -1412,10 +1422,10 @@ void PlayerMenus::onPlayerOptions(MenuComponentValue const& entry)
 
 	entry.menu().addMenuItem( TRANS("Hardware"), AbstractMenuItem::REFRESH_MENU,
 		std::bind(&PlayerMenus::onSetVLCOption, this, _1, std::string(CONFIG_BOOL_OPTION_HARDWARE), true),
-		vlc->getConfigOptionBool(CONFIG_BOOL_OPTION_HARDWARE)? AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
+		videoEngine->getConfigOptionBool(CONFIG_BOOL_OPTION_HARDWARE)? AbstractMenuItem::Icon::Check : AbstractMenuItem::Icon::None);
 	entry.menu().addMenuItem( TRANS("No hardware"), AbstractMenuItem::REFRESH_MENU,
 		std::bind(&PlayerMenus::onSetVLCOption, this, _1, std::string(CONFIG_BOOL_OPTION_HARDWARE), false),
-		vlc->getConfigOptionBool(CONFIG_BOOL_OPTION_HARDWARE)? AbstractMenuItem::Icon::None :AbstractMenuItem::Icon::Check);
+		videoEngine->getConfigOptionBool(CONFIG_BOOL_OPTION_HARDWARE)? AbstractMenuItem::Icon::None :AbstractMenuItem::Icon::Check);
 
 	entry.menu().addMenuItem( TRANS("Exit"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
 		std::bind(&PlayerMenus::onMenuExit, this, _1), AbstractMenuItem::Icon::Exit);
@@ -1428,29 +1438,320 @@ void PlayerMenus::onOptionMenuRoot(MenuComponentValue const& entry)
 	entry.menu().addMenuItem( TRANS("Sound"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMenuSoundOptions, this, _1), AbstractMenuItem::Icon::Audio);
 	entry.menu().addMenuItem( TRANS("Video"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMenuVideoOptions, this, _1), AbstractMenuItem::Icon::Display);
 	entry.menu().addMenuItem( TRANS("Player"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onPlayerOptions, this, _1), AbstractMenuItem::Icon::Settings);
+	entry.menu().addMenuItem( TRANS("MPV"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMpvMenuRoot, this, _1), AbstractMenuItem::Icon::Sliders);
 
+}
+void PlayerMenus::onMpvMenuRoot(MenuComponentValue const& entry)
+{
+	// Re-query command-list / property-list / option-list / input-bindings
+	// on open (cheap, no file I/O); the cache is left untouched on failure.
+	m_mpvSchema.refresh();
+
+	entry.menu().addMenuItem( TRANS("Commands"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMpvCommands, this, _1), AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( TRANS("Properties"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMpvProperties, this, _1), AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( TRANS("Options"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMpvOptions, this, _1), AbstractMenuItem::Icon::None);
+	entry.menu().addMenuItem( TRANS("Bindings"), AbstractMenuItem::STORE_AND_OPEN_CHILDREN, std::bind(&PlayerMenus::onMpvBindings, this, _1), AbstractMenuItem::Icon::None);
+}
+
+// Step 9: inspector UI. No text-entry action exists in AbstractMenuItem, so
+// the command palette falls back to category submenus (plan step 9 fallback);
+// each command is one REFRESH_MENU action. Property/option editors read the
+// live value first (getPropertyNode / getProperty<T>) and use the existing
+// REFRESH_MENU / STORE_AND_OPEN_SLIDER patterns.
+namespace
+{
+// Build a NODE_ARRAY command node: [name, arg...]. Caller owns the node and
+// must call mpv_free_node_contents() after commandNode().
+mpv_node makeCommandNode(std::string const& name, std::vector<mpv_node> const& args)
+{
+	mpv_node node{};
+	node.format = MPV_FORMAT_NODE_ARRAY;
+	node.u.list = new mpv_node_list{};
+	node.u.list->num = static_cast<int>(args.size()) + 1;
+	node.u.list->values = new mpv_node[node.u.list->num];
+	node.u.list->values[0].format = MPV_FORMAT_STRING;
+	node.u.list->values[0].u.string = new char[name.size() + 1];
+	std::strcpy(node.u.list->values[0].u.string, name.c_str());
+	for (std::size_t i = 0; i < args.size(); ++i)
+		node.u.list->values[i + 1] = args[i];
+	return node;
+}
+
+// Execute a zero-arg command via commandNode(). Non-zero-arg commands are
+// not executed here (no arg editor in this slice).
+void executeZeroArgCommand(MpvWrapper* engine, std::string const& name)
+{
+	if (!engine)
+		return;
+	mpv_node args = makeCommandNode(name, {});
+	mpv_node result{};
+	int rc = engine->commandNode(&args, &result);
+	if (rc >= 0)
+		mpv_free_node_contents(&result);
+	mpv_free_node_contents(&args);
+}
+
+// Distinct categories of names, in first-seen order.
+std::vector<std::string> mpvCategories(std::vector<std::string> const& names)
+{
+	std::vector<std::string> cats;
+	for (auto const& name : names)
+	{
+		std::string cat = MpvSchema::categoryOf(name);
+		if (std::find(cats.begin(), cats.end(), cat) == cats.end())
+			cats.push_back(cat);
+	}
+	return cats;
+}
+
+// Read a live value as a node. Returns false when the query fails.
+bool mpvReadNode(MpvWrapper* engine, std::string const& name, mpv_node& node)
+{
+	if (!engine)
+		return false;
+	return engine->getPropertyNode(name.c_str(), &node) >= 0;
+}
+
+// Editor for a property (isOption=false) or option (isOption=true).
+// Reads the live value via getPropertyNode() first; the node format
+// selects the widget: FLAG -> REFRESH_MENU toggle, INT64/DOUBLE ->
+// STORE_AND_OPEN_SLIDER, STRING -> child menu of the current value.
+void mpvAddEditorItem(MenuComponentValue const& entry, MpvWrapper* engine,
+		std::string const& name, bool isOption)
+{
+	if (!engine)
+		return;
+	// Step 10: observe this displayed property once (deduplicated in
+	// MpvWrapper) so MPV_EVENT_PROPERTY_CHANGE updates the cache and
+	// refreshes the open menu. The format is resolved from the live
+	// node below; observing with MPV_FORMAT_NODE would deliver a node
+	// payload, so observe only after the format is known.
+	mpv_node node{};
+	if (!mpvReadNode(engine, name, node))
+	{
+		entry.menu().addMenuItem(juce::String(name + " (unavailable)"),
+			AbstractMenuItem::REFRESH_MENU,
+			[](MenuComponentValue const&) {}, AbstractMenuItem::Icon::None);
+		return;
+	}
+	switch (node.format)
+	{
+	case MPV_FORMAT_FLAG:
+	{
+		engine->observeDisplayedProperty(name, MPV_FORMAT_FLAG, true);
+		bool current = node.u.flag != 0;
+		entry.menu().addMenuItem(juce::String(name),
+			AbstractMenuItem::REFRESH_MENU,
+			[engine, name, isOption, current](MenuComponentValue const&) {
+				// Typed writes via mpv_set_property() / mpv_set_option()
+				// (explicit instantiations in MpvWrapper.cpp).
+				if (isOption)
+					engine->setOption<int>(name.c_str(), current ? 0 : 1);
+				else
+					engine->setProperty<int>(name.c_str(), current ? 0 : 1);
+			},
+			current ? AbstractMenuItem::Icon::ToggleOn : AbstractMenuItem::Icon::ToggleOff);
+		break;
+	}
+	case MPV_FORMAT_INT64:
+	{
+		engine->observeDisplayedProperty(name, MPV_FORMAT_INT64, true);
+		double current = static_cast<double>(node.u.int64);
+		entry.menu().addMenuItem(juce::String(name),
+			AbstractMenuItem::STORE_AND_OPEN_SLIDER,
+			[engine, name, isOption](MenuComponentValue const& e) {
+				if (double const* v = e.value<double>())
+				{
+					// Typed writes via mpv_set_property() / mpv_set_option().
+					if (isOption)
+						engine->setOption<int64_t>(name.c_str(), static_cast<int64_t>(*v));
+					else
+						engine->setProperty<int64_t>(name.c_str(), static_cast<int64_t>(*v));
+				}
+			},
+			AbstractMenuItem::Icon::None,
+			SettingSlider::Params{"%.f", current, current, -1000000., 1000000., 1.});
+		break;
+	}
+	case MPV_FORMAT_DOUBLE:
+	{
+		engine->observeDisplayedProperty(name, MPV_FORMAT_DOUBLE, true);
+		double current = node.u.double_;
+		entry.menu().addMenuItem(juce::String(name),
+			AbstractMenuItem::STORE_AND_OPEN_SLIDER,
+			[engine, name, isOption](MenuComponentValue const& e) {
+				if (double const* v = e.value<double>())
+				{
+					// Typed writes via mpv_set_property() / mpv_set_option().
+					if (isOption)
+						engine->setOption<double>(name.c_str(), *v);
+					else
+						engine->setProperty<double>(name.c_str(), *v);
+				}
+			},
+			AbstractMenuItem::Icon::None,
+			SettingSlider::Params{"%.2f", current, current, -1000000., 1000000., .01});
+		break;
+	}
+	case MPV_FORMAT_STRING:
+	{
+		engine->observeDisplayedProperty(name, MPV_FORMAT_STRING, true);
+		std::string current = node.u.string ? node.u.string : "";
+		entry.menu().addMenuItem(juce::String(name + " = " + current),
+			AbstractMenuItem::REFRESH_MENU,
+			[engine, name, isOption, current](MenuComponentValue const&) {
+				if (isOption)
+					engine->setOption(name.c_str(), current.c_str());
+				else
+					engine->setProperty(name.c_str(), current.c_str());
+			},
+			AbstractMenuItem::Icon::None);
+		break;
+	}
+	default:
+		// NODE_ARRAY / NODE_MAP / BYTE_ARRAY / NONE: read-only display.
+		entry.menu().addMenuItem(juce::String(name),
+			AbstractMenuItem::REFRESH_MENU,
+			[](MenuComponentValue const&) {}, AbstractMenuItem::Icon::None);
+		break;
+	}
+	mpv_free_node_contents(&node);
+}
+} // namespace
+
+void PlayerMenus::onMpvCommands(MenuComponentValue const& entry)
+{
+	// Fallback (no text entry in AbstractMenuItem): category submenus.
+	// Each command is one REFRESH_MENU action; onMpvCommand executes
+	// zero-arg commands via commandNode().
+	std::vector<std::string> cats;
+	for (auto const& cmd : m_mpvSchema.commands())
+	{
+		std::string cat = MpvSchema::categoryOf(cmd.name);
+		if (std::find(cats.begin(), cats.end(), cat) == cats.end())
+			cats.push_back(cat);
+	}
+	for (auto const& cat : cats)
+	{
+		entry.menu().addMenuItem(juce::String(cat),
+			AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
+			[this, cat](MenuComponentValue const& e) {
+				for (auto const& cmd : m_mpvSchema.commands())
+				{
+					if (MpvSchema::categoryOf(cmd.name) != cat)
+						continue;
+					e.menu().addMenuItem(juce::String(cmd.name),
+						AbstractMenuItem::REFRESH_MENU,
+						std::bind(&PlayerMenus::onMpvCommand, this, _1, cmd.name),
+						AbstractMenuItem::Icon::None);
+				}
+			},
+			AbstractMenuItem::Icon::None);
+	}
+}
+
+void PlayerMenus::onMpvCommand(MenuComponentValue const&, std::string const& name)
+{
+	// Zero-arg commands execute via commandNode() (mpv_command_node);
+	// commands with args are not executed in this slice (no arg editor
+	// yet). Never mpv_command_string for structured args.
+	for (auto const& cmd : m_mpvSchema.commands())
+	{
+		if (cmd.name == name)
+		{
+			if (cmd.args.empty())
+				executeZeroArgCommand(videoEngine, name);
+			break;
+		}
+	}
+}
+
+void PlayerMenus::onMpvProperties(MenuComponentValue const& entry)
+{
+	for (auto const& cat : mpvCategories(m_mpvSchema.properties()))
+	{
+		entry.menu().addMenuItem(juce::String(cat),
+			AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
+			[this, cat](MenuComponentValue const& e) {
+				for (auto const& name : m_mpvSchema.properties())
+				{
+					if (MpvSchema::categoryOf(name) != cat)
+						continue;
+					e.menu().addMenuItem(juce::String(name),
+						AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
+						std::bind(&PlayerMenus::onMpvProperty, this, _1, name),
+						AbstractMenuItem::Icon::None);
+				}
+			},
+			AbstractMenuItem::Icon::None);
+	}
+}
+
+void PlayerMenus::onMpvProperty(MenuComponentValue const& entry, std::string const& name)
+{
+	// Editor menu: reads the live value first, then adds the widget
+	// matching its node format (flag / int64 / double / string).
+	// mpvAddEditorItem() observes the property once (deduplicated in
+	// MpvWrapper) so external changes refresh this menu.
+	mpvAddEditorItem(entry, videoEngine, name, false);
+}
+
+void PlayerMenus::onMpvOptions(MenuComponentValue const& entry)
+{
+	for (auto const& cat : mpvCategories(m_mpvSchema.options()))
+	{
+		entry.menu().addMenuItem(juce::String(cat),
+			AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
+			[this, cat](MenuComponentValue const& e) {
+				for (auto const& name : m_mpvSchema.options())
+				{
+					if (MpvSchema::categoryOf(name) != cat)
+						continue;
+					e.menu().addMenuItem(juce::String(name),
+						AbstractMenuItem::STORE_AND_OPEN_CHILDREN,
+						[this, name](MenuComponentValue const& e2) {
+							mpvAddEditorItem(e2, videoEngine, name, true);
+						},
+						AbstractMenuItem::Icon::None);
+				}
+			},
+			AbstractMenuItem::Icon::None);
+	}
+}
+
+void PlayerMenus::onMpvBindings(MenuComponentValue const& entry)
+{
+	// Read-only: key -> cmd (plus comment when present).
+	for (auto const& binding : m_mpvSchema.bindings())
+	{
+		juce::String label = juce::String(binding.key + " -> " + binding.cmd);
+		if (!binding.comment.empty())
+			label += juce::String(" (" + binding.comment + ")");
+		entry.menu().addMenuItem(label, AbstractMenuItem::REFRESH_MENU,
+			[](MenuComponentValue const&) {}, AbstractMenuItem::Icon::None);
+	}
 }
 void PlayerMenus::initFromMediaDependantSettings()
 {
-	vlc->setCrop(m_settings.getValue(SETTINGS_CROP, "").toUTF8().getAddress());
+	videoEngine->setCrop(m_settings.getValue(SETTINGS_CROP, "").toUTF8().getAddress());
 
-	vlc->setAudioOutputDevice(m_settings.getValue(SETTINGS_AUDIO_OUTPUT).toUTF8().getAddress(), m_settings.getValue(SETTINGS_AUDIO_DEVICE).toUTF8().getAddress());
+	videoEngine->setAudioOutputDevice(m_settings.getValue(SETTINGS_AUDIO_OUTPUT).toUTF8().getAddress(), m_settings.getValue(SETTINGS_AUDIO_DEVICE).toUTF8().getAddress());
 }
 void PlayerMenus::initBoolSetting(const char* name)
 {
-	vlc->setConfigOptionBool(name, m_settings.getBoolValue(name, vlc->getConfigOptionBool(name)));
+	videoEngine->setConfigOptionBool(name, m_settings.getBoolValue(name, videoEngine->getConfigOptionBool(name)));
 }
 void PlayerMenus::initIntSetting(const char* name)
 {
-	initIntSetting(name, vlc->getConfigOptionInt(name));
+	initIntSetting(name, videoEngine->getConfigOptionInt(name));
 }
 void PlayerMenus::initIntSetting(const char* name, int defaultVal)
 {
-	vlc->setConfigOptionInt(name, m_settings.getIntValue(name, defaultVal));
+	videoEngine->setConfigOptionInt(name, m_settings.getIntValue(name, defaultVal));
 }
 void PlayerMenus::initStrSetting(const char* name)
 {
-	vlc->setConfigOptionString(name, m_settings.getValue(name, vlc->getConfigOptionString(name).c_str()).toUTF8().getAddress());
+	videoEngine->setConfigOptionString(name, m_settings.getValue(name, videoEngine->getConfigOptionString(name).c_str()).toUTF8().getAddress());
 }
 
 void PlayerMenus::initFromSettings()
@@ -1486,20 +1787,24 @@ void PlayerMenus::initFromSettings()
 	initStrSetting(CONFIG_STRING_OPTION_VIDEO_DEINTERLACE_MODE);
 
 	std::string audioFilters;
-	juce::String preset = m_settings.getValue(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET, juce::String(vlc->getConfigOptionString(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET).c_str()));
+	juce::String preset = m_settings.getValue(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET, juce::String(videoEngine->getConfigOptionString(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET).c_str()));
 	if(!preset.isEmpty())
 	{
 		if(!audioFilters.empty())
 		{
 			audioFilters += ":";
 		}
+	#ifdef AOUT_FILTER_EQUALIZER
 		audioFilters += AOUT_FILTER_EQUALIZER;
-		vlc->setConfigOptionString(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET, preset.toUTF8().getAddress());
+	#endif
+		videoEngine->setConfigOptionString(CONFIG_STRING_OPTION_AUDIO_EQUALIZER_PRESET, preset.toUTF8().getAddress());
 	}
 
 	if(!audioFilters.empty())
 	{
-		vlc->setConfigOptionString("audio-filter", AOUT_FILTER_EQUALIZER);
+	#ifdef AOUT_FILTER_EQUALIZER
+		videoEngine->setConfigOptionString("audio-filter", AOUT_FILTER_EQUALIZER);
+	#endif
 	}
 
 }
@@ -1585,15 +1890,15 @@ void PlayerMenus::saveMediaTimesToFile()
 
 void PlayerMenus::saveCurrentMediaTime(bool toFileSystem)
 {
-	if(!vlc || !vlc->isPlaying())
+	if(!videoEngine || !videoEngine->isPlaying())
 	{
 		return;
 	}
-	juce::String media = juce::URL::removeEscapeChars(vlc->getCurrentPlayListItem().c_str());
+	juce::String media = juce::URL::removeEscapeChars(videoEngine->getCurrentPlayListItem().c_str());
 	if(!media.isEmpty())
 	{
-		int const time = std::floor( vlc->GetTime() / 1000.);
-		int const end = std::floor( vlc->GetLength() / 1000.);
+		int const time = std::floor( videoEngine->GetTime() / 1000.);
+		int const end = std::floor( videoEngine->GetLength() / 1000.);
 		if(end > 0)
 		{
 			saveMediaTime(media.toUTF8().getAddress(), ((time/(double)end)>MEDIA_END_DETECTION_RADIO) ? -1 : time);
@@ -1683,7 +1988,14 @@ void PlayerMenus::listRecentPath(MenuComponentValue const& entry, FileMethod con
 
 void PlayerMenus::mayOpen(AbstractMenu& menu, juce::String const& str)
 {
-	juce::File path = (str.startsWith("\"")&&str.endsWith("\""))?str.substring(1, str.length()-2):str;
+	// JUCEApplication passes the command line as a single quoted string with a
+	// trailing space (e.g. '"C:\path\file.mp4" '), so endsWith("\"") fails and
+	// the file is never opened. Trim whitespace first, then strip quotes.
+	juce::String trimmed = str.trimEnd();
+	// JUCE String::substring(startIndex, endIndex) is end-exclusive: the
+	// closing quote sits at index length-1, so endIndex must be length-1.
+	// The old length-2 dropped the last filename character ('test.mp4' -> 'test.mp').
+	juce::File path = (trimmed.startsWith("\"")&&trimmed.endsWith("\""))?trimmed.substring(1, trimmed.length()-1):trimmed;
 	std::deque<juce::File> q;
 	if(path.isDirectory())
 	{
@@ -1704,7 +2016,7 @@ void PlayerMenus::mayOpen(AbstractMenu& menu, juce::String const& str)
 			[this, folder](MenuComponentValue const& v){return this->onMenuOpenFolder(v, folder);}, AbstractMenuItem::Icon::Back);
 	}
 	menu.forceMenuRefresh();
-	if(path.existsAsFile() && Extensions::get().videoExtensions().find(path.getFileExtension())!=Extensions::get().videoExtensions().end())
+	if(path.existsAsFile() && extensionMatch(Extensions::get().videoExtensions(), path))
 	{
 		//open
 		onMenuOpenFile({menu, {}}, path);
